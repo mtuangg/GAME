@@ -636,6 +636,63 @@ body::after {
 }
 .gm-status.gm-status-error { color: var(--danger); }
 
+/* ===== Sleep streak / heatmap ===== */
+.sleep-stats-row {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 10px; margin-bottom: 16px;
+}
+.sleep-stats-text { font-size: 13px; color: var(--text-tertiary); }
+.sleep-stats-text b { color: var(--text-primary); font-weight: 700; }
+.sleep-heatmap-wrap { overflow-x: auto; padding-bottom: 4px; }
+.sleep-heatmap-grid {
+  display: grid;
+  grid-template-rows: 14px repeat(7, 11px);
+  grid-template-columns: repeat(53, 11px);
+  gap: 3px;
+  width: max-content;
+}
+.sleep-month-label {
+  font-size: 10px; font-weight: 600; color: var(--text-tertiary);
+  align-self: end;
+}
+.sleep-cell {
+  width: 11px; height: 11px; border-radius: 50%;
+  background: rgba(255,255,255,0.08);
+}
+.sleep-cell[title] { cursor: default; }
+.sleep-cell.sleep-red    { background: var(--danger); }
+.sleep-cell.sleep-orange { background: #F2994A; }
+.sleep-cell.sleep-green  { background: #4F9D6E; }
+.sleep-cell.sleep-mint   { background: var(--success); }
+.sleep-cell.sleep-gold   { background: #E8C468; }
+.sleep-legend {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 14px;
+  margin-top: 14px; padding-top: 14px;
+  border-top: 1px solid rgba(255,255,255,0.06);
+}
+.sleep-legend-item { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-tertiary); }
+.sleep-legend-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+.sleep-legend-dot.sleep-red    { background: var(--danger); }
+.sleep-legend-dot.sleep-orange { background: #F2994A; }
+.sleep-legend-dot.sleep-green  { background: #4F9D6E; }
+.sleep-legend-dot.sleep-mint   { background: var(--success); }
+.sleep-legend-dot.sleep-gold   { background: #E8C468; }
+.sleep-legend-dot.sleep-none   { background: rgba(255,255,255,0.08); }
+.sleep-log-row {
+  display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+  margin-top: 14px; padding-top: 14px;
+  border-top: 1px solid rgba(255,255,255,0.06);
+}
+.sleep-log-row input[type="date"],
+.sleep-log-row input[type="number"] {
+  padding: 11px 14px;
+  border: 1px solid rgba(255,255,255,0.08); border-radius: 12px;
+  background: rgba(0,0,0,0.28); color: var(--text-primary);
+  font-family: inherit; font-size: 13px; outline: none;
+}
+.sleep-log-row input[type="number"] { width: 90px; }
+.sleep-whoop-note { font-size: 11px; color: var(--text-tertiary); flex-basis: 100%; margin-top: 2px; }
+
 @media (max-width: 480px) {
   body { padding: max(20px, env(safe-area-inset-top)) 14px 50px; }
   .gm-card { padding: 16px; }
@@ -684,6 +741,45 @@ body::after {
       <div class="day-ring-status"    id="dayRingStatus">Loading…</div>
       <div class="day-ring-remaining" id="dayRingRemaining">—</div>
       <div class="day-ring-hours">8:00 AM – 12:00 AM</div>
+    </div>
+  </div>
+
+  <!-- SLEEP — a year-at-a-glance heatmap of nightly sleep hours, plus a
+       streak for nights at 8h+. Auto-fills from WHOOP (same tokens as
+       the Health page) when connected; manual entry always works too. -->
+  <div class="section">
+    <div class="section-title">Sleep</div>
+    <div class="gm-card" id="gmCardSleep" style="--accent:#6BE3A4">
+      <div class="sleep-stats-row">
+        <div class="sleep-stats-text">
+          <b id="sleepYear">—</b> · <b id="sleepNights">0</b> nights · avg <b id="sleepAvg">—</b>
+        </div>
+        <div class="gm-streak" id="sleepStreak">
+          <span class="gm-streak-icon">🌙</span>
+          <span class="gm-streak-num" id="sleepStreakNum">0</span>
+          <span>night streak (8h+)</span>
+        </div>
+      </div>
+
+      <div class="sleep-heatmap-wrap">
+        <div class="sleep-heatmap-grid" id="sleepGrid"></div>
+      </div>
+
+      <div class="sleep-legend">
+        <span class="sleep-legend-item"><span class="sleep-legend-dot sleep-red"></span>&lt; 6h</span>
+        <span class="sleep-legend-item"><span class="sleep-legend-dot sleep-orange"></span>6h</span>
+        <span class="sleep-legend-item"><span class="sleep-legend-dot sleep-green"></span>7h</span>
+        <span class="sleep-legend-item"><span class="sleep-legend-dot sleep-mint"></span>8h</span>
+        <span class="sleep-legend-item"><span class="sleep-legend-dot sleep-gold"></span>9h+</span>
+        <span class="sleep-legend-item"><span class="sleep-legend-dot sleep-none"></span>not tracked</span>
+      </div>
+
+      <div class="sleep-log-row">
+        <input type="date" id="sleepDateInput">
+        <input type="number" id="sleepHoursInput" min="0" max="24" step="0.1" inputmode="decimal" placeholder="hours">
+        <button type="button" id="sleepAddBtn" class="gm-add">+ Log</button>
+        <div class="sleep-whoop-note" id="sleepWhoopNote"></div>
+      </div>
     </div>
   </div>
 
@@ -840,6 +936,193 @@ body::after {
     const wk = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.getDay()];
     const mo = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()];
     return wk + ', ' + mo + ' ' + d.getDate();
+  }
+
+  // ---------- Sleep heatmap / streak ----------
+  const SLEEP_KEY = 'sleep_log_v1';               // { 'YYYY-MM-DD': { hours: number, source: 'auto'|'manual' } }
+  const SLEEP_BACKUP_KEY = 'sleep_log_v1_backup'; // local-only, NOT synced — same safety-net pattern as timer.html's
+  const WHOOP_KEY = 'whoop_tokens_v1';            // shared with health.html/index.html — same connection, no re-auth
+
+  function loadSleepBackup() { return storeGet(SLEEP_BACKUP_KEY) || {}; }
+  function trackSleepInBackup(log) { storeSet(SLEEP_BACKUP_KEY, Object.assign({}, log)); }
+  // Restores a night that comes back completely missing (the signature of
+  // a stale cloud overwrite) without ever touching a value that's present
+  // — so a deliberate correction to an existing entry always takes
+  // effect, and only a wipe-to-nothing gets healed.
+  function healSleepFromBackup(log) {
+    const backup = loadSleepBackup();
+    let changed = false;
+    for (const dateKey in backup) {
+      if (!log[dateKey] && backup[dateKey]) { log[dateKey] = backup[dateKey]; changed = true; }
+    }
+    return changed;
+  }
+  function loadSleepLog() {
+    const log = storeGet(SLEEP_KEY) || {};
+    if (healSleepFromBackup(log)) storeSet(SLEEP_KEY, log);
+    return log;
+  }
+  function saveSleepLog(log) {
+    trackSleepInBackup(log);
+    storeSet(SLEEP_KEY, log);
+  }
+
+  function sleepBucket(hours) {
+    if (hours == null) return 'none';
+    if (hours < 6) return 'red';
+    if (hours < 7) return 'orange';
+    if (hours < 8) return 'green';
+    if (hours < 9) return 'mint';
+    return 'gold';
+  }
+
+  // Consecutive nights at 8h+, walking back from today (or yesterday if
+  // tonight hasn't been logged yet) — same convention as every other
+  // streak in this app: one missed/short night resets it.
+  function computeSleepStreak(log) {
+    let streak = 0;
+    const cursor = new Date();
+    const todayEntry = log[dateToKey(cursor)];
+    if (!todayEntry || todayEntry.hours < 8) cursor.setDate(cursor.getDate() - 1);
+    while (true) {
+      const entry = log[dateToKey(cursor)];
+      if (!entry || entry.hours < 8) break;
+      streak++;
+      cursor.setDate(cursor.getDate() - 1);
+    }
+    return streak;
+  }
+
+  function setSleepHours(dateKey, hours, source) {
+    const log = loadSleepLog();
+    const existing = log[dateKey];
+    // Auto (WHOOP) sync never overwrites a manual correction — only fills
+    // in a missing night or refines a value it previously set itself.
+    if (source === 'auto' && existing && existing.source === 'manual') return;
+    log[dateKey] = { hours: hours, source: source };
+    saveSleepLog(log);
+  }
+
+  function renderSleepHeatmap() {
+    const log = loadSleepLog();
+    const year = new Date().getFullYear();
+    document.getElementById('sleepYear').textContent = String(year);
+
+    const grid = document.getElementById('sleepGrid');
+    grid.innerHTML = '';
+    const jan1 = new Date(year, 0, 1);
+    const jan1Dow = (jan1.getDay() + 6) % 7; // 0=Mon..6=Sun
+    const isLeap = (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0));
+    const daysInYear = isLeap ? 366 : 365;
+
+    let trackedCount = 0, hoursSum = 0;
+    for (let d = 0; d < daysInYear; d++) {
+      const date = new Date(year, 0, 1 + d);
+      const dow = (date.getDay() + 6) % 7;
+      const col = Math.floor((d + jan1Dow) / 7) + 1;
+      const row = dow + 2;
+      const entry = log[dateToKey(date)];
+      const hrs = entry ? entry.hours : null;
+      if (hrs != null) { trackedCount++; hoursSum += hrs; }
+
+      const cell = document.createElement('div');
+      cell.className = 'sleep-cell sleep-' + sleepBucket(hrs);
+      cell.style.gridColumn = String(col);
+      cell.style.gridRow = String(row);
+      cell.title = dateToKey(date) + (hrs != null ? (': ' + hrs + 'h') : ': not tracked');
+      grid.appendChild(cell);
+
+      if (date.getDate() === 1) {
+        const label = document.createElement('div');
+        label.className = 'sleep-month-label';
+        label.textContent = date.toLocaleString('en-US', { month: 'short' });
+        label.style.gridColumn = String(col);
+        label.style.gridRow = '1';
+        grid.appendChild(label);
+      }
+    }
+
+    document.getElementById('sleepNights').textContent = String(trackedCount);
+    const avgEl = document.getElementById('sleepAvg');
+    if (trackedCount > 0) {
+      const avg = hoursSum / trackedCount;
+      const h = Math.floor(avg);
+      const m = Math.round((avg - h) * 60);
+      avgEl.textContent = h + 'h ' + m + 'm';
+    } else {
+      avgEl.textContent = '—';
+    }
+
+    const streak = computeSleepStreak(log);
+    document.getElementById('sleepStreakNum').textContent = streak;
+    document.getElementById('sleepStreak').classList.toggle('gm-streak-active', streak > 0);
+  }
+
+  // ---- manual entry ----
+  (function initSleepLogInput() {
+    const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
+    document.getElementById('sleepDateInput').value = dateToKey(yesterday);
+    document.getElementById('sleepAddBtn').addEventListener('click', () => {
+      const dateKey = document.getElementById('sleepDateInput').value;
+      const hours = parseFloat(document.getElementById('sleepHoursInput').value);
+      if (!dateKey || isNaN(hours) || hours < 0) return;
+      setSleepHours(dateKey, Math.round(hours * 10) / 10, 'manual');
+      document.getElementById('sleepHoursInput').value = '';
+      renderSleepHeatmap();
+    });
+  })();
+
+  // ---- WHOOP auto-sync — reuses the same stored tokens as the Health
+  // page (no separate connect flow here); if WHOOP isn't connected this
+  // just no-ops and manual entry still works. ----
+  function loadWhoopTokens() { return storeGet(WHOOP_KEY); }
+  async function whoopRefresh(t) {
+    if (!t.refresh) return null;
+    try {
+      const r = await fetch('/api/whoop-refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: t.refresh }) });
+      const j = await r.json();
+      if (j.access_token) {
+        const next = { access: j.access_token, refresh: j.refresh_token || t.refresh, expires: Date.now() + (j.expires_in || 3500) * 1000 };
+        storeSet(WHOOP_KEY, next);
+        return next;
+      }
+    } catch (e) {}
+    return null;
+  }
+  async function whoopFetch(path, t) {
+    const [p, qs] = path.split('?');
+    const params = new URLSearchParams(qs || ''); params.set('path', p);
+    const r = await fetch('/api/whoop-data?' + params.toString(), { headers: { 'Authorization': 'Bearer ' + t.access, 'Accept': 'application/json' } });
+    if (r.status === 401) { const n = await whoopRefresh(t); if (n) return whoopFetch(path, n); throw new Error('unauthorized'); }
+    if (!r.ok) throw new Error('WHOOP ' + r.status);
+    return r.json();
+  }
+  async function syncSleepFromWhoop() {
+    let t = loadWhoopTokens();
+    const note = document.getElementById('sleepWhoopNote');
+    if (!t || !t.access) { note.textContent = 'Connect WHOOP on the Health page to auto-fill nights.'; return; }
+    if (t.expires && Date.now() > t.expires - 60000) { const n = await whoopRefresh(t); if (n) t = n; else return; }
+    try {
+      // limit=10 (not just the latest record) so a few days between
+      // visits doesn't leave gaps — we can't safely guess at WHOOP's
+      // date-range/pagination params beyond what's already proven
+      // elsewhere in this app, so this covers a reasonable recent window
+      // without needing them.
+      const resp = await whoopFetch('/activity/sleep?limit=10', t);
+      const records = (resp && resp.records) || [];
+      records.forEach((rec) => {
+        if (!rec || !rec.score || !rec.score.stage_summary) return;
+        const ss = rec.score.stage_summary;
+        const inBed = ss.total_in_bed_time_milli || 0;
+        const awake = ss.total_awake_time_milli || 0;
+        const sleepMs = Math.max(0, inBed - awake);
+        const hours = sleepMs / 3600000;
+        if (hours <= 0 || !rec.end) return;
+        setSleepHours(dateToKey(new Date(rec.end)), Math.round(hours * 10) / 10, 'auto');
+      });
+      note.textContent = '';
+      renderSleepHeatmap();
+    } catch (e) { console.error('[sleep] whoop sync failed', e.message); }
   }
 
   function todayKey()    { return 'goals:' + getActiveDateString(); }
@@ -1562,6 +1845,10 @@ body::after {
     loadMandatory();
     loadSummer();
     renderStreak();
+    // Writes (via setSleepHours), so it waits behind the pull too — a
+    // stale local guess at "today's" sleep shouldn't race ahead of
+    // whatever's already synced from another device.
+    syncSleepFromWhoop();
   }
 
   // Pure reads/renders — safe to start immediately, they self-correct
@@ -1569,10 +1856,11 @@ body::after {
   updateDayRing();
   setInterval(updateDayRing, 60 * 1000);
   startTicker();
+  renderSleepHeatmap();
 
   // Re-render when storage changes from another tab (or our bridged parent).
   window.addEventListener('storage', () => {
-    loadToday(); loadTomorrow(); loadMandatory(); loadSummer(); renderStreak();
+    loadToday(); loadTomorrow(); loadMandatory(); loadSummer(); renderStreak(); renderSleepHeatmap();
   });
 
   document.addEventListener('DOMContentLoaded', function () {
@@ -1580,7 +1868,7 @@ body::after {
     initCloudSync({
       appKey: 'goals',
       syncedPrefixes: ['goals:'],
-      syncedKeys: ['mandatory_list_v1', 'summer_goals_v1', 'mandatory_streak_v1', 'goal_streak_v1'],
+      syncedKeys: ['mandatory_list_v1', 'summer_goals_v1', 'mandatory_streak_v1', 'goal_streak_v1', 'sleep_log_v1'],
       onReady: bootApp,
       onApplied: function () {
         window.dispatchEvent(new CustomEvent('goals-changed'));
