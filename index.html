@@ -204,6 +204,30 @@ body::after {
 .whoop-stat .l { font-size: 9.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-tertiary); margin-top: 5px; }
 .whoop-btn { width: 100%; margin-top: 14px; padding: 11px; border: 1px solid rgba(255,255,255,0.12); border-radius: 11px; background: transparent; color: var(--text-secondary); font-family: inherit; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; transition: background 0.15s, color 0.15s; }
 .whoop-btn:hover { background: rgba(255,255,255,0.05); color: var(--text-primary); }
+
+.tile-vis-list { margin-top: 4px; }
+.tile-vis-row {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 2px;
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+}
+.tile-vis-row:last-child { border-bottom: none; }
+.tile-vis-label { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--text-primary); }
+.tile-vis-emoji { font-size: 16px; line-height: 1; }
+.tile-vis-toggle {
+  appearance: none; -webkit-appearance: none;
+  width: 40px; height: 24px; flex-shrink: 0;
+  background: rgba(255,255,255,0.10); border-radius: 999px;
+  position: relative; cursor: pointer; margin: 0;
+  transition: background 0.2s;
+}
+.tile-vis-toggle::after {
+  content: ''; position: absolute; top: 3px; left: 3px;
+  width: 18px; height: 18px; border-radius: 50%; background: #fff;
+  transition: transform 0.2s;
+}
+.tile-vis-toggle:checked { background: #6BE3A4; }
+.tile-vis-toggle:checked::after { transform: translateX(16px); }
 </style>
 </head>
 <body>
@@ -222,7 +246,7 @@ body::after {
   <div class="bento">
 
     <!-- Big tile -->
-    <a class="tile big" href="main.html" style="--accent:#6BE3A4">
+    <a class="tile big" data-tile="main" href="main.html" style="--accent:#6BE3A4">
       <div class="tile-top">
         <span class="tile-num">·01</span>
         <span class="tile-emoji">🏠</span>
@@ -236,7 +260,7 @@ body::after {
     </a>
 
     <!-- Wide tile -->
-    <a class="tile wide" href="gym.html" style="--accent:#7DD3FC">
+    <a class="tile wide" data-tile="fitness" href="gym.html" style="--accent:#7DD3FC">
       <div class="tile-top">
         <span class="tile-num">·02</span>
         <span class="tile-emoji">💪</span>
@@ -250,7 +274,7 @@ body::after {
     </a>
 
     <!-- Small tile -->
-    <a class="tile" href="health.html" style="--accent:#A7F3D0">
+    <a class="tile" data-tile="health" href="health.html" style="--accent:#A7F3D0">
       <div class="tile-top">
         <span class="tile-num">·03</span>
         <span class="tile-emoji">💊</span>
@@ -264,7 +288,7 @@ body::after {
     </a>
 
     <!-- Small tile -->
-    <a class="tile" href="po-water.html" style="--accent:#60A5FA">
+    <a class="tile" data-tile="water" href="po-water.html" style="--accent:#60A5FA">
       <div class="tile-top">
         <span class="tile-num">·04</span>
         <span class="tile-emoji">💧</span>
@@ -278,7 +302,7 @@ body::after {
     </a>
 
     <!-- Wide tile -->
-    <a class="tile wide" href="finance.html" style="--accent:#F2C063">
+    <a class="tile wide" data-tile="finance" href="finance.html" style="--accent:#F2C063">
       <div class="tile-top">
         <span class="tile-num">·05</span>
         <span class="tile-emoji">📊</span>
@@ -307,7 +331,7 @@ body::after {
     -->
 
     <!-- Wide tile -->
-    <a class="tile wide" href="nova-lite.html" style="--accent:#A78BFA">
+    <a class="tile wide" data-tile="nova" href="nova-lite.html" style="--accent:#A78BFA">
       <div class="tile-top">
         <span class="tile-num">·07</span>
         <span class="tile-emoji">🧠</span>
@@ -321,7 +345,7 @@ body::after {
     </a>
 
     <!-- Small tile -->
-    <a class="tile" href="food.html" style="--accent:#6BE3A4">
+    <a class="tile" data-tile="food" href="food.html" style="--accent:#6BE3A4">
       <div class="tile-top">
         <span class="tile-num">·08</span>
         <span class="tile-emoji">🍽️</span>
@@ -335,7 +359,7 @@ body::after {
     </a>
 
     <!-- Wide tile -->
-    <a class="tile wide" href="timer.html" style="--accent:#A78BFA">
+    <a class="tile wide" data-tile="focus" href="timer.html" style="--accent:#A78BFA">
       <div class="tile-top">
         <span class="tile-num">·09</span>
         <span class="tile-emoji">⏱️</span>
@@ -418,6 +442,11 @@ body::after {
       </div>
       <button class="whoop-btn" id="whAction" type="button">Sync now</button>
     </div>
+
+    <div class="section-divider"></div>
+
+    <label class="field-label">Home Screen Tiles</label>
+    <div class="tile-vis-list" id="tileVisList"></div>
   </div>
 </div>
 
@@ -431,6 +460,56 @@ body::after {
 
   function loadJSON(k, f) { try { return JSON.parse(localStorage.getItem(k)) || f; } catch (e) { return f; } }
   function saveJSON(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
+
+  // ---- Home screen tile visibility ----
+  const HIDDEN_KEY = 'hidden_tiles_v1'; // array of tile keys hidden from the bento grid
+  const TILES = [
+    { key: 'main',    label: 'Main',    emoji: '🏠' },
+    { key: 'fitness', label: 'Fitness', emoji: '💪' },
+    { key: 'health',  label: 'Health',  emoji: '💊' },
+    { key: 'water',   label: 'Water',   emoji: '💧' },
+    { key: 'finance', label: 'Finance', emoji: '📊' },
+    { key: 'nova',    label: 'Nova',    emoji: '🧠' },
+    { key: 'food',    label: 'Food',    emoji: '🍽️' },
+    { key: 'focus',   label: 'Focus',   emoji: '⏱️' },
+  ];
+
+  function applyTileVisibility() {
+    const hidden = loadJSON(HIDDEN_KEY, []);
+    document.querySelectorAll('.tile[data-tile]').forEach((el) => {
+      el.style.display = hidden.indexOf(el.dataset.tile) !== -1 ? 'none' : '';
+    });
+  }
+
+  function renderTileVisList() {
+    const hidden = loadJSON(HIDDEN_KEY, []);
+    const wrap = $('tileVisList');
+    wrap.innerHTML = '';
+    TILES.forEach((t) => {
+      const row = document.createElement('div');
+      row.className = 'tile-vis-row';
+      const label = document.createElement('div');
+      label.className = 'tile-vis-label';
+      label.innerHTML = '<span class="tile-vis-emoji">' + t.emoji + '</span><span>' + t.label + '</span>';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.className = 'tile-vis-toggle';
+      cb.checked = hidden.indexOf(t.key) === -1;
+      cb.addEventListener('change', () => {
+        const h = loadJSON(HIDDEN_KEY, []);
+        const idx = h.indexOf(t.key);
+        if (cb.checked) { if (idx !== -1) h.splice(idx, 1); }
+        else if (idx === -1) h.push(t.key);
+        saveJSON(HIDDEN_KEY, h);
+        applyTileVisibility();
+      });
+      row.appendChild(label);
+      row.appendChild(cb);
+      wrap.appendChild(row);
+    });
+  }
+
+  applyTileVisibility();
 
   // Mirror of topbar.js defaultWaterState so we never clobber the water tracker.
   function defaultWater() {
@@ -504,7 +583,7 @@ body::after {
   }
 
   /* ---------- open / close ---------- */
-  function open() { populate(); renderWhoop(); $('settingsBg').classList.add('show'); syncWhoop(); }
+  function open() { populate(); renderWhoop(); renderTileVisList(); $('settingsBg').classList.add('show'); syncWhoop(); }
   function close() { $('settingsBg').classList.remove('show'); }
   $('settingsOpen').addEventListener('click', open);
   $('settingsClose').addEventListener('click', close);
@@ -604,11 +683,12 @@ body::after {
     if (typeof initCloudSync !== 'function') return;
     initCloudSync({
       appKey: 'health',
-      syncedKeys: [WATER_KEY],
+      syncedKeys: [WATER_KEY, HIDDEN_KEY],
       onApplied: function () {
         // If the settings modal is open, refresh its fields with whatever
         // just arrived so a stale in-progress edit isn't shown.
-        if ($('settingsBg').classList.contains('show')) populate();
+        if ($('settingsBg').classList.contains('show')) { populate(); renderTileVisList(); }
+        applyTileVisibility();
       }
     });
   });
