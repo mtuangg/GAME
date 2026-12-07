@@ -426,38 +426,51 @@ body::after {
     return s;
   }
 
-  // ---- local-only safety net for logged minutes -----------------------
-  // BACKUP_KEY is deliberately NOT in the cloud-sync'd key list. It's a
-  // one-way ratchet, on this device only, of the most minutes ever seen
-  // logged for each day/type. If a cloud pull ever applies a stale/older
-  // snapshot on top of localStorage (a dropped realtime connection, a
-  // second tab/device pushing behind, a push that never finished before
-  // the page closed, etc.), this restores each day back up to at least
-  // what this device already knows — so a streak can't be silently wiped
-  // by a sync race, even though we can't always prevent the race itself.
+  // ---- local-only safety net for logged minutes AND weekly plan text --
+  // BACKUP_KEY is deliberately NOT in the cloud-sync'd key list, so a
+  // stale/older cloud snapshot landing on top of localStorage (a dropped
+  // realtime connection, a second tab/device pushing behind, a push that
+  // never finished before the page closed, etc.) can never touch it.
+  //   - logs: a one-way ratchet of the most minutes ever seen logged for
+  //     each day/type — a streak can't be silently wiped back down.
+  //   - plans: mirrors exactly what THIS device last intentionally saved
+  //     (so real edits/clears always take effect immediately), and is
+  //     only used to restore a slot that comes back completely empty —
+  //     the signature of a stale overwrite, not a deliberate edit.
   const BACKUP_KEY = 'timer_v1_backup';
   function loadBackup() {
-    try { return JSON.parse(localStorage.getItem(BACKUP_KEY)) || {}; } catch (e) { return {}; }
+    let b;
+    try { b = JSON.parse(localStorage.getItem(BACKUP_KEY)) || {}; } catch (e) { b = {}; }
+    // Backward-compat: the first version of this backup stored logs
+    // flatly at the top level instead of under a `logs` key.
+    if (!b.logs && !b.plans) b = { logs: b };
+    b.logs = b.logs || {};
+    b.plans = b.plans || {};
+    b.plans.deep = b.plans.deep || {};
+    b.plans.study = b.plans.study || {};
+    return b;
   }
+  function saveBackup(b) { try { localStorage.setItem(BACKUP_KEY, JSON.stringify(b)); } catch (e) {} }
+
   function trackLogsInBackup(logs) {
     const backup = loadBackup();
     let changed = false;
     for (const dateKey in logs) {
       const cur = logs[dateKey] || {};
-      const bak = backup[dateKey] || { deep: 0, study: 0 };
+      const bak = backup.logs[dateKey] || { deep: 0, study: 0 };
       TYPES.forEach((t) => {
         if ((cur[t] || 0) > (bak[t] || 0)) { bak[t] = cur[t]; changed = true; }
       });
-      backup[dateKey] = bak;
+      backup.logs[dateKey] = bak;
     }
-    if (changed) { try { localStorage.setItem(BACKUP_KEY, JSON.stringify(backup)); } catch (e) {} }
+    if (changed) saveBackup(backup);
   }
   function healLogsFromBackup(logs) {
     const backup = loadBackup();
     let changed = false;
-    for (const dateKey in backup) {
+    for (const dateKey in backup.logs) {
       logs[dateKey] = logs[dateKey] || { deep: 0, study: 0 };
-      const bak = backup[dateKey];
+      const bak = backup.logs[dateKey];
       TYPES.forEach((t) => {
         if ((bak[t] || 0) > (logs[dateKey][t] || 0)) { logs[dateKey][t] = bak[t]; changed = true; }
       });
@@ -465,15 +478,36 @@ body::after {
     return changed;
   }
 
+  function trackPlansInBackup(plans) {
+    const backup = loadBackup();
+    TYPES.forEach((type) => { backup.plans[type] = Object.assign({}, plans[type] || {}); });
+    saveBackup(backup);
+  }
+  function healPlansFromBackup(plans) {
+    const backup = loadBackup();
+    let changed = false;
+    TYPES.forEach((type) => {
+      plans[type] = plans[type] || {};
+      const bakType = backup.plans[type] || {};
+      for (const dateKey in bakType) {
+        if (bakType[dateKey] && !plans[type][dateKey]) { plans[type][dateKey] = bakType[dateKey]; changed = true; }
+      }
+    });
+    return changed;
+  }
+
   function load() {
     let st;
     try { st = normalize(JSON.parse(localStorage.getItem(STORE_KEY))); }
     catch (e) { st = defaultState(); }
-    if (healLogsFromBackup(st.logs)) save(st);
+    const logsChanged = healLogsFromBackup(st.logs);
+    const plansChanged = healPlansFromBackup(st.plans);
+    if (logsChanged || plansChanged) save(st);
     return st;
   }
   function save(state) {
     trackLogsInBackup(state.logs);
+    trackPlansInBackup(state.plans);
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
   }
 
