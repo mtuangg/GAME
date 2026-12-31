@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="lock.js"></script>
+<script src="/api/config"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#050506">
+<meta name="color-scheme" content="dark">
+<title>Workout</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="sync.js" defer></script>
+<script src="topbar.js" defer></script>
+
+<!-- =============================================================
+     EDIT THIS BLOCK TO MAKE THE APP YOURS.
+     ============================================================= -->
+<script>
+const CONFIG = {
+  // 0 = Sunday, 1 = Monday, ... 6 = Saturday
+  workoutDays: [1, 3, 5],
+  exercises: [
+    { id: "squats",  name: "Squats",   reps: 100 },
+    { id: "situps",  name: "Sit-ups",  reps: 100 },
+    { id: "pushups", name: "Push-ups", reps: 100 }
+  ],
+  // Starting pay per completed workout. Change it on the page any time.
+  defaultPay: 2
+};
+</script>
+
+<style>
+:root {
+  --bg: #050506;
+  --bg-card: rgba(255, 255, 255, 0.04);
+  --bg-secondary: rgba(255, 255, 255, 0.035);
+  --bg-input: rgba(0, 0, 0, 0.28);
+  --border: rgba(255, 255, 255, 0.06);
+  --border-strong: rgba(255, 255, 255, 0.12);
+  --text-primary: #FAFAFA;
+  --text-secondary: #B8B6B0;
+  --text-tertiary: #8A8880;
+  --accent: #6BE3A4;
+  --bad: #FF6B6B;
+  --font: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0;
+  background: var(--bg); color: var(--text-secondary);
+  font-family: var(--font); font-size: 15px; line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+body { min-height: 100vh; overflow-x: hidden; }
+main { max-width: 720px; margin: 0 auto; padding: 24px 16px 80px; }
+main[inert] { opacity: 0.5; }
+button, input { font-family: inherit; }
+button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.wo-title {
+  font-size: 24px; font-weight: 700; letter-spacing: -0.022em;
+  color: var(--text-primary); line-height: 1.15; margin: 0 0 18px;
+}
+.wo-card {
+  background: var(--bg-card); border-radius: 16px;
+  padding: 20px; margin-bottom: 16px;
+  box-shadow: 0 12px 40px rgba(0,0,0,0.35);
+}
+.wo-label {
+  font-family: var(--font-mono); font-size: 11px; font-weight: 600;
+  letter-spacing: 0.16em; text-transform: uppercase;
+  color: var(--text-tertiary); margin: 0 0 10px;
+}
+
+/* Workout */
+.wo-days { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin-bottom: 16px; }
+.wo-day {
+  padding: 10px 6px; border-radius: 12px;
+  border: 1px solid var(--border); background: var(--bg-secondary);
+  color: var(--text-secondary); font-size: 13px; font-weight: 700;
+}
+.wo-day small { display: block; font-size: 11px; font-weight: 500; color: var(--text-tertiary); }
+.wo-day.selected { border-color: rgba(255,255,255,0.55); color: var(--text-primary); }
+.wo-day.done small { color: var(--accent); }
+.wo-day:disabled { opacity: 0.45; cursor: not-allowed; }
+.wo-ex {
+  width: 100%; display: flex; align-items: center; gap: 12px;
+  padding: 14px; margin-bottom: 8px; text-align: left;
+  border-radius: 12px; border: 1px solid var(--border);
+  background: var(--bg-secondary); color: var(--text-primary);
+  font-size: 15px; font-weight: 600;
+}
+.wo-ex:hover { background: rgba(255,255,255,0.07); }
+.wo-check {
+  width: 24px; height: 24px; flex-shrink: 0; border-radius: 7px;
+  border: 1.5px solid var(--border-strong);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 15px; font-weight: 800; color: #06130C;
+}
+.wo-ex[aria-checked="true"] .wo-check { background: var(--accent); border-color: var(--accent); }
+.wo-reps { margin-left: auto; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.wo-status { font-size: 13px; margin-top: 12px; }
+.wo-status.done { color: var(--accent); font-weight: 600; }
+
+/* Money */
+.wo-balance {
+  font-size: 40px; font-weight: 700; line-height: 1.1; letter-spacing: -0.03em;
+  color: var(--text-primary); font-variant-numeric: tabular-nums;
+}
+.wo-balance.negative { color: var(--bad); }
+.wo-totals { font-size: 13px; color: var(--text-tertiary); margin: 4px 0 20px; }
+.wo-form { margin-top: 16px; }
+.wo-form label, .wo-form-title { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.wo-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.wo-input {
+  min-width: 0; padding: 11px 12px; font-size: 16px;
+  border-radius: 12px; border: 1px solid var(--border-strong);
+  background: var(--bg-input); color: var(--text-primary);
+}
+.wo-input::placeholder { color: var(--text-tertiary); }
+.wo-amount { flex: 1 1 90px; }
+.wo-note { flex: 3 1 170px; }
+.wo-btn {
+  padding: 11px 16px; border-radius: 12px; font-size: 13px; font-weight: 700;
+  border: 1px solid var(--border-strong); background: var(--bg-card); color: var(--text-primary);
+}
+.wo-btn:hover { background: rgba(255,255,255,0.09); }
+.wo-btn.primary { background: #F2EFE8; border-color: #F2EFE8; color: #0A0A0B; }
+.wo-btn.primary:hover { background: #FFFFFF; }
+.wo-msg { font-size: 13px; min-height: 20px; margin-top: 8px; }
+.wo-msg.error { color: var(--bad); }
+
+/* History */
+.wo-hist { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.wo-hist:last-child { border-bottom: 0; }
+.wo-hist-text { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--text-primary); font-size: 14px; }
+.wo-hist-text small { display: block; color: var(--text-tertiary); font-size: 12px; }
+.wo-hist-amt { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.wo-hist-amt.plus { color: var(--accent); }
+.wo-undo {
+  padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 600;
+  border: 1px solid var(--border-strong); background: transparent; color: var(--text-secondary);
+}
+.wo-undo:hover { color: var(--text-primary); }
+</style>
+</head>
+<body>
+
+<main id="woMain" inert>
+  <h1 class="wo-title">Workout</h1>
+
+  <section class="wo-card">
+    <h2 class="wo-label">This week</h2>
+    <div class="wo-days" id="woDays"></div>
+    <div id="woExercises"></div>
+    <div class="wo-status" id="woStatus" role="status"></div>
+  </section>
+
+  <section class="wo-card">
+    <h2 class="wo-label">Money to spend</h2>
+    <div class="wo-balance" id="woBalance">$0.00</div>
+    <div class="wo-totals" id="woTotals"></div>
+
+    <form class="wo-form" id="woSpendForm" novalidate>
+      <div class="wo-form-title">Bought something? Take it off here</div>
+      <div class="wo-row">
+        <input class="wo-input wo-amount" id="woSpendAmount" type="number" inputmode="decimal" min="0" step="0.01" placeholder="$ spent" aria-label="Amount spent in dollars">
+        <input class="wo-input wo-note" id="woSpendNote" type="text" maxlength="80" placeholder="What you bought" aria-label="What you bought" autocomplete="off">
+        <button class="wo-btn primary" type="submit">Remove money</button>
+      </div>
+      <div class="wo-msg" id="woSpendMsg" role="status"></div>
+    </form>
+
+    <form class="wo-form" id="woPayForm" novalidate>
+      <label for="woPay">Pay per completed workout ($)</label>
+      <div class="wo-row">
+        <input class="wo-input wo-amount" id="woPay" type="number" inputmode="decimal" min="0" step="0.01">
+        <button class="wo-btn" type="submit">Save pay</button>
+      </div>
+      <div class="wo-msg" id="woPayMsg" role="status"></div>
+    </form>
+  </section>
+
+  <section class="wo-card">
+    <h2 class="wo-label">Money history</h2>
+    <div id="woHistory"></div>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  // workout_v1 = {
+  //   payCents,                                    current pay per workout
+  //   days:   { 'YYYY-MM-DD': { done: {exerciseId: true}, paidCents? } },
+  //   spends: [ { id, cents, note, date } ]
+  // }
+  // paidCents is stamped when a day is completed, so changing the pay
+  // later never rewrites money already earned. Amounts are whole cents.
+  const KEY = 'workout_v1';
+  const $ = (id) => document.getElementById(id);
+  let selectedKey = null; // null = follow today
+
+  function load() {
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+    if (!s || typeof s !== 'object') s = {};
+    return {
+      payCents: Number.isFinite(s.payCents) ? s.payCents : Math.round(CONFIG.defaultPay * 100),
+      days: s.days || {},
+      spends: Array.isArray(s.spends) ? s.spends : []
+    };
+  }
+  // Always re-read before changing, so an update synced from another
+  // device or tab isn't overwritten by a stale copy.
+  function update(change) {
+    const s = load();
+    change(s);
+    let saved = true;
+    try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { saved = false; }
+    render();
+    if (!saved) alert('Could not save: browser storage is full or blocked.');
+    return saved;
+  }
+
+  function dateKey(d) {
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function parseKey(k) { const p = k.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); }
+  function fmtDate(k, opts) {
+    return parseKey(k).toLocaleDateString('en-US', opts || { weekday: 'short', month: 'short', day: 'numeric' });
+  }
+  function money(cents) { return (cents < 0 ? '-$' : '$') + (Math.abs(cents) / 100).toFixed(2); }
+  function readCents(input) {
+    return input.value.trim() === '' ? NaN : Math.round(Number(input.value) * 100);
+  }
+
+  // This Monday-to-Sunday week's workout dates.
+  function weekKeys() {
+    const d = new Date();
+    d.setHours(12, 0, 0, 0);
+    d.setDate(d.getDate() - (d.getDay() + 6) % 7);
+    const out = [];
+    for (let i = 0; i < 7; i++) {
+      if (CONFIG.workoutDays.includes(d.getDay())) out.push(dateKey(d));
+      d.setDate(d.getDate() + 1);
+    }
+    return out;
+  }
+  function nextWorkoutKey() {
+    const d = new Date();
+    d.setHours(12, 0, 0, 0);
+    do { d.setDate(d.getDate() + 1); } while (!CONFIG.workoutDays.includes(d.getDay()));
+    return dateKey(d);
+  }
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function showMsg(id, text, isError) {
+    $(id).textContent = text;
+    $(id).classList.toggle('error', !!isError);
+  }
+
+  function toggleExercise(key, exId) {
+    update((s) => {
+      const day = s.days[key] || (s.days[key] = {});
+      day.done = day.done || {};
+      if (day.done[exId]) delete day.done[exId]; else day.done[exId] = true;
+      const complete = CONFIG.exercises.every((x) => day.done[x.id]);
+      if (!complete) delete day.paidCents;
+      else if (day.paidCents == null) day.paidCents = s.payCents;
+    });
+  }
+
+  function renderWorkout(s) {
+    const today = dateKey(new Date());
+    const week = weekKeys();
+    if (selectedKey && !week.includes(selectedKey)) selectedKey = null;
+    const active = selectedKey || (week.includes(today) ? today : null);
+
+    $('woDays').replaceChildren(...week.map((key) => {
+      const done = (s.days[key] || {}).paidCents != null;
+      const b = el('button', 'wo-day' + (key === active ? ' selected' : '') + (done ? ' done' : ''));
+      b.type = 'button';
+      b.disabled = key > today;
+      b.setAttribute('aria-pressed', String(key === active));
+      b.append(fmtDate(key, { weekday: 'long' }),
+        el('small', '', done ? '✓ Done' : key === today ? 'Today' : key > today ? 'Upcoming' : 'Not done'));
+      b.addEventListener('click', () => { selectedKey = key; render(); });
+      return b;
+    }));
+
+    const status = $('woStatus');
+    status.classList.remove('done');
+    if (!active) {
+      $('woExercises').replaceChildren();
+      status.textContent = 'Rest day. Next workout: ' + fmtDate(nextWorkoutKey()) + '.';
+      return;
+    }
+
+    const day = s.days[active] || {};
+    const done = day.done || {};
+    const focused = document.activeElement && document.activeElement.dataset.ex;
+    $('woExercises').replaceChildren(...CONFIG.exercises.map((x) => {
+      const b = el('button', 'wo-ex');
+      b.type = 'button';
+      b.dataset.ex = x.id;
+      b.setAttribute('role', 'checkbox');
+      b.setAttribute('aria-checked', String(!!done[x.id]));
+      b.append(el('span', 'wo-check', done[x.id] ? '✓' : ''), el('span', '', x.name), el('span', 'wo-reps', x.reps + ' reps'));
+      b.addEventListener('click', () => toggleExercise(active, x.id));
+      return b;
+    }));
+    // Rebuilding the buttons drops keyboard focus; put it back.
+    if (focused) { const f = document.querySelector('[data-ex="' + focused + '"]'); if (f) f.focus(); }
+
+    if (day.paidCents != null) {
+      status.classList.add('done');
+      status.textContent = 'Workout complete. You earned ' + money(day.paidCents) + '.';
+    } else {
+      const left = CONFIG.exercises.filter((x) => !done[x.id]).length;
+      status.textContent = left + ' left to earn ' + money(s.payCents) + '.';
+    }
+  }
+
+  function totals(s) {
+    const earned = Object.values(s.days).reduce((sum, d) => sum + (d.paidCents || 0), 0);
+    const spent = s.spends.reduce((sum, x) => sum + x.cents, 0);
+    return { earned, spent, balance: earned - spent };
+  }
+
+  function renderMoney(s) {
+    const t = totals(s);
+    $('woBalance').textContent = money(t.balance);
+    $('woBalance').classList.toggle('negative', t.balance < 0);
+    $('woTotals').textContent = money(t.earned) + ' earned, ' + money(t.spent) + ' spent';
+    if (document.activeElement !== $('woPay')) $('woPay').value = (s.payCents / 100).toFixed(2);
+  }
+
+  function renderHistory(s) {
+    const rows = [];
+    for (const key of Object.keys(s.days)) {
+      if (s.days[key].paidCents != null) rows.push({ date: key, order: 0, text: 'Workout complete', cents: s.days[key].paidCents });
+    }
+    s.spends.forEach((x, i) => rows.push({ date: x.date, order: i + 1, text: x.note || 'Purchase', cents: -x.cents, spendId: x.id }));
+    rows.sort((a, b) => a.date === b.date ? b.order - a.order : (a.date < b.date ? 1 : -1));
+
+    if (!rows.length) {
+      $('woHistory').replaceChildren(el('div', '', 'Finish a workout and your first earnings will show here.'));
+      return;
+    }
+    $('woHistory').replaceChildren(...rows.map((r) => {
+      const row = el('div', 'wo-hist');
+      const text = el('div', 'wo-hist-text', r.text);
+      text.append(el('small', '', fmtDate(r.date)));
+      row.append(text, el('div', 'wo-hist-amt' + (r.cents >= 0 ? ' plus' : ''), (r.cents >= 0 ? '+' : '') + money(r.cents)));
+      if (r.spendId) {
+        const b = el('button', 'wo-undo', 'Undo');
+        b.type = 'button';
+        b.setAttribute('aria-label', 'Undo ' + r.text + ' and put ' + money(-r.cents) + ' back');
+        b.addEventListener('click', () => update((st) => { st.spends = st.spends.filter((x) => x.id !== r.spendId); }));
+        row.append(b);
+      }
+      return row;
+    }));
+  }
+
+  function render() {
+    const s = load();
+    renderWorkout(s);
+    renderMoney(s);
+    renderHistory(s);
+  }
+
+  $('woSpendForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const cents = readCents($('woSpendAmount'));
+    if (!Number.isFinite(cents) || cents <= 0) { showMsg('woSpendMsg', 'Enter how much you spent.', true); return; }
+    const balance = totals(load()).balance;
+    if (cents > balance) { showMsg('woSpendMsg', 'You only have ' + money(balance) + ' to spend.', true); return; }
+    const spend = {
+      id: 's' + Date.now() + Math.random().toString(36).slice(2, 7),
+      cents, note: $('woSpendNote').value.trim(), date: dateKey(new Date())
+    };
+    if (!update((s) => { s.spends.push(spend); })) return;
+    $('woSpendForm').reset();
+    showMsg('woSpendMsg', 'Removed ' + money(cents) + '.');
+  });
+
+  $('woPayForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const cents = readCents($('woPay'));
+    if (!Number.isFinite(cents) || cents < 0) { showMsg('woPayMsg', 'Enter an amount of $0 or more.', true); return; }
+    if (!update((s) => { s.payCents = cents; })) return;
+    $('woPay').value = (cents / 100).toFixed(2);
+    showMsg('woPayMsg', 'Saved. New workouts pay ' + money(cents) + '. Past earnings stay the same.');
+  });
+
+  window.addEventListener('storage', render);
+  window.addEventListener('focus', render);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+
+  // Show saved data right away, but keep the page locked until the first
+  // cloud pull lands. A tap before then could push this device's old
+  // copy over newer data from another device.
+  render();
+  function unlock() { $('woMain').inert = false; render(); }
+  document.addEventListener('DOMContentLoaded', () => {
+    if (typeof initCloudSync !== 'function') { unlock(); return; }
+    initCloudSync({ appKey: 'workout', syncedKeys: [KEY], onReady: unlock, onApplied: () => window.dispatchEvent(new Event('storage')) });
+  });
+})();
+</script>
+
+</body>
+</html>

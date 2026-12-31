@@ -234,6 +234,10 @@ body.topbar-modal-open {
     <span class="bottombar-tab-icon">🍽️</span>
     <span>Food</span>
   </a>
+  <a href="workout.html" class="bottombar-tab" data-page="workout">
+    <span class="bottombar-tab-icon">🏋️</span>
+    <span>Workout</span>
+  </a>
 </nav>
 `;
 
@@ -256,6 +260,7 @@ body.topbar-modal-open {
     if (p.endsWith('health.html')) return 'health';
     if (p.endsWith('gym.html')) return 'fitness';
     if (p.endsWith('food.html')) return 'food';
+    if (p.endsWith('workout.html')) return 'workout';
     return 'main'; // index.html, /, or anything else falls back to main
   }
 
