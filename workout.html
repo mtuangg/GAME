@@ -19,10 +19,14 @@
 const CONFIG = {
   // 0 = Sunday, 1 = Monday, ... 6 = Saturday
   workoutDays: [1, 3, 5],
+  // First day that counts. Workouts before this never show as missed.
+  startDate: "2027-01-01",
+  // setOptions = ways to split the reps into sets; sets = the one used
+  // until you pick another on the page. 100 reps in 4 sets = 4×25.
   exercises: [
-    { id: "squats",  name: "Squats",   reps: 100 },
-    { id: "situps",  name: "Sit-ups",  reps: 100 },
-    { id: "pushups", name: "Push-ups", reps: 100 }
+    { id: "squats",  name: "Squats",   reps: 100, sets: 4, setOptions: [4, 5] },
+    { id: "situps",  name: "Sit-ups",  reps: 100, sets: 5, setOptions: [4, 5] },
+    { id: "pushups", name: "Push-ups", reps: 100, sets: 4, setOptions: [4, 5] }
   ],
   // Starting pay per completed workout. Change it on the page any time.
   defaultPay: 2
@@ -86,21 +90,51 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 .wo-day.done small { color: var(--accent); }
 .wo-day:disabled { opacity: 0.45; cursor: not-allowed; }
 .wo-ex {
-  width: 100%; display: flex; align-items: center; gap: 12px;
-  padding: 14px; margin-bottom: 8px; text-align: left;
+  padding: 14px; margin-bottom: 8px;
   border-radius: 12px; border: 1px solid var(--border);
-  background: var(--bg-secondary); color: var(--text-primary);
-  font-size: 15px; font-weight: 600;
+  background: var(--bg-secondary);
 }
-.wo-ex:hover { background: rgba(255,255,255,0.07); }
-.wo-check {
-  width: 24px; height: 24px; flex-shrink: 0; border-radius: 7px;
-  border: 1.5px solid var(--border-strong);
-  display: flex; align-items: center; justify-content: center;
-  font-size: 15px; font-weight: 800; color: #06130C;
+.wo-ex.done { border-color: rgba(107,227,164,0.45); }
+.wo-ex-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 36px; margin-bottom: 10px;
 }
-.wo-ex[aria-checked="true"] .wo-check { background: var(--accent); border-color: var(--accent); }
-.wo-reps { margin-left: auto; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.wo-ex-name { font-size: 15px; font-weight: 600; color: var(--text-primary); }
+.wo-reps { font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.wo-ex.done .wo-reps { color: var(--accent); font-weight: 600; }
+.wo-split { display: flex; border: 1px solid var(--border-strong); border-radius: 10px; overflow: hidden; }
+.wo-split button {
+  padding: 8px 12px; border: 0; background: transparent;
+  color: var(--text-tertiary); font-size: 13px; font-weight: 600;
+}
+.wo-split button[aria-pressed="true"] { background: rgba(255,255,255,0.13); color: var(--text-primary); }
+.wo-split button:focus-visible { outline-offset: -2px; }
+.wo-sets { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.wo-set {
+  height: 46px; padding: 0; border-radius: 10px;
+  border: 1px solid var(--border-strong); background: transparent;
+  color: var(--text-secondary); font-size: 15px; font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.wo-set:hover { background: rgba(255,255,255,0.07); }
+.wo-set[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #06130C; }
+
+/* Year grid: one column per week, matching the Sleep page */
+.wo-year-stats { font-size: 13px; margin-bottom: 14px; }
+.wo-year { display: flex; gap: 10px; }
+.wo-year-labels, .wo-year-grid { display: grid; grid-auto-rows: 13px; gap: 4px; }
+.wo-year-labels { grid-template-rows: 16px; font-size: 11px; line-height: 13px; color: var(--text-tertiary); }
+.wo-year-scroll { flex: 1; min-width: 0; overflow-x: auto; padding-bottom: 6px; }
+.wo-year-grid { grid-template-rows: 16px; grid-auto-columns: 13px; width: max-content; }
+.wo-month { font-size: 11px; line-height: 16px; color: var(--text-tertiary); white-space: nowrap; width: 0; }
+.wo-dot { width: 13px; height: 13px; border-radius: 50%; background: rgba(255,255,255,0.09); flex-shrink: 0; }
+.wo-dot.week { border-radius: 4px; }
+.wo-dot.green { background: var(--accent); }
+.wo-dot.red { background: var(--bad); }
+.wo-dot.today { box-shadow: 0 0 0 1.5px var(--text-primary); }
+.wo-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; font-size: 12px; color: var(--text-tertiary); }
+.wo-legend span { display: inline-flex; align-items: center; gap: 6px; }
+
 .wo-status { font-size: 13px; margin-top: 12px; }
 .wo-status.done { color: var(--accent); font-weight: 600; }
 
@@ -159,6 +193,21 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
   </section>
 
   <section class="wo-card">
+    <h2 class="wo-label" id="woYearTitle">This year</h2>
+    <div class="wo-year-stats" id="woYearStats"></div>
+    <div class="wo-year">
+      <div class="wo-year-labels" id="woYearLabels" aria-hidden="true"></div>
+      <div class="wo-year-scroll" id="woYearScroll"><div class="wo-year-grid" id="woYearGrid"></div></div>
+    </div>
+    <div class="wo-legend">
+      <span><i class="wo-dot green"></i>Finished</span>
+      <span><i class="wo-dot red"></i>Missed</span>
+      <span><i class="wo-dot"></i>Not yet</span>
+      <span><i class="wo-dot week green"></i>Full week</span>
+    </div>
+  </section>
+
+  <section class="wo-card">
     <h2 class="wo-label">Money to spend</h2>
     <div class="wo-balance" id="woBalance">$0.00</div>
     <div class="wo-totals" id="woTotals"></div>
@@ -195,7 +244,11 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 
   // workout_v1 = {
   //   payCents,                                    current pay per workout
-  //   days:   { 'YYYY-MM-DD': { done: {exerciseId: true}, paidCents? } },
+  //   splits: { exerciseId: setsPerWorkout },      chosen set split
+  //   days:   { 'YYYY-MM-DD': {
+  //     sets: { exerciseId: { of: 4, done: [0, 2] } },   which sets are checked
+  //     done: { exerciseId: true },                      all sets checked
+  //     paidCents? } },
   //   spends: [ { id, cents, note, date } ]
   // }
   // paidCents is stamped when a day is completed, so changing the pay
@@ -210,6 +263,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
     if (!s || typeof s !== 'object') s = {};
     return {
       payCents: Number.isFinite(s.payCents) ? s.payCents : Math.round(CONFIG.defaultPay * 100),
+      splits: s.splits || {},
       days: s.days || {},
       spends: Array.isArray(s.spends) ? s.spends : []
     };
@@ -238,11 +292,11 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
     return input.value.trim() === '' ? NaN : Math.round(Number(input.value) * 100);
   }
 
-  // This Monday-to-Sunday week's workout dates.
-  function weekKeys() {
+  // Workout dates in the Monday-to-Sunday week, offset in weeks from now.
+  function weekKeys(offset) {
     const d = new Date();
     d.setHours(12, 0, 0, 0);
-    d.setDate(d.getDate() - (d.getDay() + 6) % 7);
+    d.setDate(d.getDate() - (d.getDay() + 6) % 7 + (offset || 0) * 7);
     const out = [];
     for (let i = 0; i < 7; i++) {
       if (CONFIG.workoutDays.includes(d.getDay())) out.push(dateKey(d));
@@ -268,15 +322,68 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
     $(id).classList.toggle('error', !!isError);
   }
 
-  function toggleExercise(key, exId) {
+  function splitFor(s, x) { return x.setOptions.includes(s.splits[x.id]) ? s.splits[x.id] : x.sets; }
+  // A started exercise keeps the split it was started with. Days saved
+  // before sets existed only have done[id], which means every set.
+  function setsFor(s, key, x) {
+    const day = s.days[key] || {};
+    if (day.sets && day.sets[x.id]) return day.sets[x.id];
+    const of = splitFor(s, x);
+    return { of, done: day.done && day.done[x.id] ? Array.from({ length: of }, (_, i) => i) : [] };
+  }
+
+  function toggleSet(key, x, i) {
     update((s) => {
+      const cur = setsFor(s, key, x);
+      const done = cur.done.includes(i) ? cur.done.filter((n) => n !== i) : cur.done.concat(i);
       const day = s.days[key] || (s.days[key] = {});
       day.done = day.done || {};
-      if (day.done[exId]) delete day.done[exId]; else day.done[exId] = true;
-      const complete = CONFIG.exercises.every((x) => day.done[x.id]);
+      day.sets = day.sets || {};
+      if (done.length) day.sets[x.id] = { of: cur.of, done }; else delete day.sets[x.id];
+      if (done.length === cur.of) day.done[x.id] = true; else delete day.done[x.id];
+
+      const complete = CONFIG.exercises.every((e) => day.done[e.id]);
       if (!complete) delete day.paidCents;
       else if (day.paidCents == null) day.paidCents = s.payCents;
     });
+  }
+
+  function exerciseCard(s, key, x) {
+    const cur = setsFor(s, key, x);
+    const repsPer = x.reps / cur.of;
+    const card = el('div', 'wo-ex' + (cur.done.length === cur.of ? ' done' : ''));
+    const head = el('div', 'wo-ex-head');
+    head.append(el('span', 'wo-ex-name', x.name));
+    if (cur.done.length) {
+      head.append(el('span', 'wo-reps', cur.done.length * repsPer + ' of ' + x.reps));
+    } else {
+      // The split can only change before the first set is checked.
+      const pick = el('div', 'wo-split');
+      pick.setAttribute('role', 'group');
+      pick.setAttribute('aria-label', x.name + ' sets');
+      x.setOptions.forEach((n) => {
+        const b = el('button', '', n + '×' + x.reps / n);
+        b.type = 'button';
+        b.dataset.focus = x.id + '-split-' + n;
+        b.setAttribute('aria-pressed', String(n === cur.of));
+        b.addEventListener('click', () => update((st) => { st.splits[x.id] = n; }));
+        pick.append(b);
+      });
+      head.append(pick);
+    }
+    const sets = el('div', 'wo-sets');
+    for (let i = 0; i < cur.of; i++) {
+      const on = cur.done.includes(i);
+      const b = el('button', 'wo-set', (on ? '✓ ' : '') + repsPer);
+      b.type = 'button';
+      b.dataset.focus = x.id + '-set-' + i;
+      b.setAttribute('aria-pressed', String(on));
+      b.setAttribute('aria-label', x.name + ' set ' + (i + 1) + ', ' + repsPer + ' reps');
+      b.addEventListener('click', () => toggleSet(key, x, i));
+      sets.append(b);
+    }
+    card.append(head, sets);
+    return card;
   }
 
   function renderWorkout(s) {
@@ -306,27 +413,64 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
     }
 
     const day = s.days[active] || {};
-    const done = day.done || {};
-    const focused = document.activeElement && document.activeElement.dataset.ex;
-    $('woExercises').replaceChildren(...CONFIG.exercises.map((x) => {
-      const b = el('button', 'wo-ex');
-      b.type = 'button';
-      b.dataset.ex = x.id;
-      b.setAttribute('role', 'checkbox');
-      b.setAttribute('aria-checked', String(!!done[x.id]));
-      b.append(el('span', 'wo-check', done[x.id] ? '✓' : ''), el('span', '', x.name), el('span', 'wo-reps', x.reps + ' reps'));
-      b.addEventListener('click', () => toggleExercise(active, x.id));
-      return b;
-    }));
+    const focused = document.activeElement && document.activeElement.dataset.focus;
+    $('woExercises').replaceChildren(...CONFIG.exercises.map((x) => exerciseCard(s, active, x)));
     // Rebuilding the buttons drops keyboard focus; put it back.
-    if (focused) { const f = document.querySelector('[data-ex="' + focused + '"]'); if (f) f.focus(); }
+    if (focused) { const f = document.querySelector('[data-focus="' + focused + '"]'); if (f) f.focus({ preventScroll: true }); }
 
     if (day.paidCents != null) {
       status.classList.add('done');
       status.textContent = 'Workout complete. You earned ' + money(day.paidCents) + '.';
     } else {
-      const left = CONFIG.exercises.filter((x) => !done[x.id]).length;
-      status.textContent = left + ' left to earn ' + money(s.payCents) + '.';
+      const left = CONFIG.exercises.reduce((n, x) => { const c = setsFor(s, active, x); return n + c.of - c.done.length; }, 0);
+      status.textContent = left + (left === 1 ? ' set' : ' sets') + ' left to earn ' + money(s.payCents) + '.';
+    }
+  }
+
+  // One column per week. A week belongs to the year its last workout day
+  // falls in, so a week that crosses New Year shows up exactly once.
+  let scrolledToNow = false;
+  function renderYear(s) {
+    const today = dateKey(new Date());
+    const isDone = (k) => (s.days[k] || {}).paidCents != null;
+    const yearOf = (keys) => keys[keys.length - 1].slice(0, 4);
+    const year = yearOf(weekKeys());
+    let first = 0;
+    while (yearOf(weekKeys(first - 1)) === year) first--;
+
+    const cells = [];
+    let workouts = 0, fullWeeks = 0, month = '', nowCell = null;
+    const place = (node, col, row) => { node.style.gridColumn = col; node.style.gridRow = row; cells.push(node); return node; };
+    for (let w = first, col = 1; ; w++, col++) {
+      const keys = weekKeys(w);
+      if (yearOf(keys) !== year) break;
+      const m = fmtDate(keys[keys.length - 1], { month: 'short' });
+      if (m !== month) { place(el('div', 'wo-month', m), col, 1); month = m; }
+
+      keys.forEach((k, i) => {
+        const missed = k < today && k >= CONFIG.startDate;
+        const state = isDone(k) ? 'green' : missed ? 'red' : '';
+        if (isDone(k)) workouts++;
+        const c = place(el('div', 'wo-dot ' + state + (k === today ? ' today' : '')), col, i + 2);
+        c.title = fmtDate(k) + ': ' + (isDone(k) ? 'finished' : missed ? 'missed' : 'not yet');
+        if (w === 0) nowCell = c;
+      });
+
+      // This week stays grey until it's over, since days can still be made up.
+      const full = keys.every(isDone);
+      if (full) fullWeeks++;
+      const weekMissed = !full && w < 0 && keys[0] >= CONFIG.startDate;
+      const c = place(el('div', 'wo-dot week ' + (full ? 'green' : weekMissed ? 'red' : '')), col, keys.length + 2);
+      c.title = 'Week of ' + fmtDate(keys[0]) + ': ' + keys.filter(isDone).length + ' of ' + keys.length + ' workouts';
+    }
+    $('woYearGrid').replaceChildren(...cells);
+    $('woYearLabels').replaceChildren(el('span'), ...weekKeys().map((k) => el('span', '', fmtDate(k, { weekday: 'short' }))), el('span', '', 'Week'));
+    $('woYearTitle').textContent = year;
+    $('woYearStats').textContent = workouts + (workouts === 1 ? ' workout' : ' workouts') + ' finished, ' + fullWeeks + ' full ' + (fullWeeks === 1 ? 'week' : 'weeks');
+    if (!scrolledToNow && nowCell) {
+      const box = $('woYearScroll');
+      box.scrollLeft = nowCell.offsetLeft - box.offsetLeft - box.clientWidth / 2;
+      scrolledToNow = true;
     }
   }
 
@@ -375,6 +519,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
   function render() {
     const s = load();
     renderWorkout(s);
+    renderYear(s);
     renderMoney(s);
     renderHistory(s);
   }
