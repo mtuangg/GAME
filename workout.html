@@ -178,6 +178,95 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
   border: 1px solid var(--border-strong); background: transparent; color: var(--text-secondary);
 }
 .wo-undo:hover { color: var(--text-primary); }
+
+/* ===== Fit on one screen =====
+   Wide screens (below): two columns, everything visible at once.
+   Small screens: compact rows, and the page scrolls. */
+.wo-hide, .wo-title {
+  position: absolute; width: 1px; height: 1px; margin: 0; padding: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+main { padding: 8px 10px; display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+.wo-card { margin: 0; padding: 10px 12px; min-width: 0; box-shadow: none; }
+.wo-label { margin: 0; letter-spacing: 0.1em; }
+.wo-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.wo-side { display: grid; gap: 8px; min-width: 0; }
+
+.wo-days { gap: 6px; margin-bottom: 8px; }
+.wo-day { padding: 5px 4px; line-height: 15px; border-radius: 10px; }
+.wo-day small { line-height: 14px; }
+#woExercises { display: grid; gap: 6px; }
+.wo-ex { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0; border: 0; background: none; }
+.wo-ex-head { flex: 0 0 92px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; margin: 0; min-height: 46px; }
+.wo-ex-name { font-size: 14px; line-height: 18px; }
+.wo-split { border-radius: 8px; }
+.wo-split button { padding: 4px 7px; font-size: 12px; line-height: 16px; }
+.wo-sets { flex: 1; gap: 5px; }
+.wo-set { height: 44px; font-size: 14px; }
+.wo-status { margin-top: 6px; line-height: 18px; }
+
+.wo-year-stats { margin: 0; text-align: right; }
+.wo-year { --dot: 10px; margin-top: 2px; }
+.wo-year-labels, .wo-year-grid { grid-auto-rows: var(--dot); gap: 3px; grid-template-rows: 15px; }
+.wo-year-labels { line-height: var(--dot); }
+.wo-year-grid { grid-auto-columns: var(--dot); }
+.wo-year-scroll { padding: 0 2px 3px; }
+.wo-year .wo-dot { width: var(--dot); height: var(--dot); }
+.wo-year .wo-dot.week { border-radius: 3px; }
+.wo-legend { margin-top: 4px; gap: 2px 14px; line-height: 16px; }
+.wo-legend .wo-dot { width: 9px; height: 9px; }
+.wo-legend .wo-dot.week { border-radius: 3px; }
+
+.wo-money-line { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.wo-balance { font-size: 28px; }
+.wo-totals { margin: 0; }
+.wo-form { margin: 0; }
+.wo-row { flex-wrap: nowrap; gap: 6px; }
+.wo-input { padding: 9px 10px; line-height: 20px; }
+.wo-amount { flex: 1 1 84px; }
+.wo-note { flex: 2 1 130px; }
+.wo-btn { padding: 9px 13px; white-space: nowrap; flex-shrink: 0; }
+.wo-msg { margin-top: 4px; }
+.wo-msg:empty { display: none; }
+#woMore .wo-label { margin-bottom: 8px; }
+#woPayForm { margin-bottom: 14px; }
+
+@media (min-width: 1000px) {
+  body { min-height: 100dvh; display: flex; flex-direction: column; }
+  main {
+    flex: 1 1 auto; width: 100%; max-width: 1400px; max-height: 620px;
+    padding: 12px 16px; gap: 12px;
+    grid-template-columns: minmax(0, 1fr) 330px; grid-template-rows: auto 1fr;
+  }
+  .wo-card { padding: 14px 16px; }
+  .wo-side { grid-column: 2; grid-row: 1 / 3; display: flex; flex-direction: column; gap: 12px; }
+  .wo-year-card { align-self: start; }
+
+  .wo-days { gap: 8px; margin-bottom: 12px; }
+  #woExercises { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .wo-ex { flex-direction: column; align-items: stretch; gap: 8px; padding: 12px; border: 1px solid var(--border); background: var(--bg-secondary); }
+  .wo-ex-head { flex: none; flex-direction: row; align-items: center; justify-content: space-between; min-height: 30px; }
+  .wo-sets { flex: none; }
+  .wo-set { height: 54px; }
+
+  .wo-year { --dot: 11px; margin-top: 8px; }
+  .wo-legend { margin-top: 8px; }
+
+  .wo-money-line { display: block; margin: 4px 0 12px; }
+  .wo-balance { font-size: 36px; }
+  #woSpendForm .wo-row { flex-wrap: wrap; }
+  #woSpendForm .wo-note { order: -1; flex: 1 1 100%; }
+  /* The history list scrolls by itself, so the page never has to. */
+  #woMore { display: flex; flex-direction: column; flex: 1 1 auto; }
+  #woHistory { flex: 1 1 0; min-height: 70px; overflow-y: auto; scrollbar-width: thin; padding-right: 8px; }
+}
+/* Tall screens have room to stack the exercises. */
+@media (min-width: 1000px) and (min-height: 840px) {
+  main { max-height: 760px; }
+  #woExercises { grid-template-columns: minmax(0, 1fr); }
+}
+/* Wide enough for the whole year without sideways scrolling. */
+@media (min-width: 1340px) { .wo-year { --dot: 13px; } }
 </style>
 </head>
 <body>
@@ -186,15 +275,17 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
   <h1 class="wo-title">Workout</h1>
 
   <section class="wo-card">
-    <h2 class="wo-label">This week</h2>
+    <h2 class="wo-hide">This week</h2>
     <div class="wo-days" id="woDays"></div>
     <div id="woExercises"></div>
     <div class="wo-status" id="woStatus" role="status"></div>
   </section>
 
-  <section class="wo-card">
-    <h2 class="wo-label" id="woYearTitle">This year</h2>
-    <div class="wo-year-stats" id="woYearStats"></div>
+  <section class="wo-card wo-year-card">
+    <div class="wo-card-head">
+      <h2 class="wo-label" id="woYearTitle">This year</h2>
+      <div class="wo-year-stats" id="woYearStats"></div>
+    </div>
     <div class="wo-year">
       <div class="wo-year-labels" id="woYearLabels" aria-hidden="true"></div>
       <div class="wo-year-scroll" id="woYearScroll"><div class="wo-year-grid" id="woYearGrid"></div></div>
@@ -207,35 +298,36 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
     </div>
   </section>
 
-  <section class="wo-card">
-    <h2 class="wo-label">Money to spend</h2>
-    <div class="wo-balance" id="woBalance">$0.00</div>
-    <div class="wo-totals" id="woTotals"></div>
-
-    <form class="wo-form" id="woSpendForm" novalidate>
-      <div class="wo-form-title">Bought something? Take it off here</div>
-      <div class="wo-row">
-        <input class="wo-input wo-amount" id="woSpendAmount" type="number" inputmode="decimal" min="0" step="0.01" placeholder="$ spent" aria-label="Amount spent in dollars">
-        <input class="wo-input wo-note" id="woSpendNote" type="text" maxlength="80" placeholder="What you bought" aria-label="What you bought" autocomplete="off">
-        <button class="wo-btn primary" type="submit">Remove money</button>
+  <div class="wo-side">
+    <section class="wo-card">
+      <h2 class="wo-label">Money to spend</h2>
+      <div class="wo-money-line">
+        <div class="wo-balance" id="woBalance">$0.00</div>
+        <div class="wo-totals" id="woTotals"></div>
       </div>
-      <div class="wo-msg" id="woSpendMsg" role="status"></div>
-    </form>
+      <form class="wo-form" id="woSpendForm" novalidate>
+        <div class="wo-row">
+          <input class="wo-input wo-amount" id="woSpendAmount" type="number" inputmode="decimal" min="0" step="0.01" placeholder="$ spent" aria-label="Amount spent in dollars">
+          <input class="wo-input wo-note" id="woSpendNote" type="text" maxlength="80" placeholder="What you bought" aria-label="What you bought, optional" autocomplete="off">
+          <button class="wo-btn primary" type="submit">Remove</button>
+        </div>
+        <div class="wo-msg" id="woSpendMsg" role="status"></div>
+      </form>
+    </section>
 
-    <form class="wo-form" id="woPayForm" novalidate>
-      <label for="woPay">Pay per completed workout ($)</label>
-      <div class="wo-row">
-        <input class="wo-input wo-amount" id="woPay" type="number" inputmode="decimal" min="0" step="0.01">
-        <button class="wo-btn" type="submit">Save pay</button>
-      </div>
-      <div class="wo-msg" id="woPayMsg" role="status"></div>
-    </form>
-  </section>
-
-  <section class="wo-card">
-    <h2 class="wo-label">Money history</h2>
-    <div id="woHistory"></div>
-  </section>
+    <section class="wo-card" id="woMore">
+      <form class="wo-form" id="woPayForm" novalidate>
+        <label for="woPay">Pay per completed workout ($)</label>
+        <div class="wo-row">
+          <input class="wo-input wo-amount" id="woPay" type="number" inputmode="decimal" min="0" step="0.01">
+          <button class="wo-btn" type="submit">Save pay</button>
+        </div>
+        <div class="wo-msg" id="woPayMsg" role="status"></div>
+      </form>
+      <h2 class="wo-label">Money history</h2>
+      <div id="woHistory" tabindex="0" aria-label="Money history"></div>
+    </section>
+  </div>
 </main>
 
 <script>
